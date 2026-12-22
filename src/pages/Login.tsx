@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../state';
-import { connectWithToken, DEFAULT_DATA_REPO } from '../storage';
+import { connectWithToken, DEFAULT_DATA_REPO, testGitHub } from '../storage';
+import { decryptConn, fetchAccessFile, type AccessFile } from '../access';
+import { Busy } from '../components/ui';
 
-// a jelszókezelők ne töltsék ki ezeket a mezőket
+// a jelszókezelők ne töltsék ki a token-mezőket
 const NO_AUTOFILL = {
   autoComplete: 'off',
   autoCorrect: 'off',
@@ -50,7 +52,6 @@ export function GitHubForm({ onDone }: { onDone?: () => void }) {
             onChange={(e) => setToken(e.target.value)}
             placeholder="github_pat_…"
             style={{ flex: 1 }}
-            autoFocus
           />
           <button type="button" className="sm ghost" onClick={() => setShow(!show)}>{show ? 'Elrejt' : 'Mutat'}</button>
         </div>
@@ -65,15 +66,62 @@ export function GitHubForm({ onDone }: { onDone?: () => void }) {
       {msg && <div className="bad">{msg}</div>}
       <div className="row">
         <button type="submit" className="primary" disabled={busy || !token}>
-          {busy ? 'Ellenőrzés…' : 'Belépés'}
+          {busy ? 'Ellenőrzés…' : 'Belépés tokennel'}
         </button>
       </div>
-      <div className="small muted">A token csak ezen az eszközön, a böngészőben tárolódik. Kilépni a Beállításokban tudsz.</div>
+    </form>
+  );
+}
+
+function PasswordForm({ file }: { file: AccessFile }) {
+  const { setConn } = useApp();
+  const [pw, setPw] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const login = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const c = await decryptConn(file, pw);
+      try {
+        await testGitHub(c);
+      } catch (err) {
+        const m = (err as Error).message;
+        throw new Error(/token/i.test(m) ? 'A jelszó jó, de a tárolt hozzáférés lejárt. A tulajdonosnak meg kell újítania a Beállításokban.' : m);
+      }
+      setConn(c);
+    } catch (err) {
+      setMsg((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="stack" style={{ gap: 12 }} onSubmit={login}>
+      <input type="text" name="username" value="portfolio" autoComplete="username" readOnly hidden />
+      <label className="field">
+        Jelszó
+        <input type="password" name="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+      </label>
+      {msg && <div className="bad">{msg}</div>}
+      <div className="row">
+        <button type="submit" className="primary" disabled={busy || !pw}>
+          {busy ? 'Belépés…' : 'Belépés'}
+        </button>
+      </div>
     </form>
   );
 }
 
 export default function Login() {
+  const [file, setFile] = useState<AccessFile | null | undefined>(undefined);
+  useEffect(() => {
+    fetchAccessFile().then(setFile).catch(() => setFile(null));
+  }, []);
+
   return (
     <div className="login">
       <div className="card stack">
@@ -81,8 +129,21 @@ export default function Login() {
           <img src="./icon.svg" alt="" width={36} height={36} />
           <h1>Portfólió</h1>
         </div>
-        <p className="muted" style={{ margin: 0 }}>Belépéshez illeszd be a GitHub tokenedet.</p>
-        <GitHubForm />
+        {file === undefined && <Busy text="Betöltés…" />}
+        {file && <PasswordForm file={file} />}
+        {file === null && (
+          <>
+            <p className="muted" style={{ margin: 0 }}>Első belépés: illeszd be a GitHub tokenedet. Utána a Beállításokban jelszót adhatsz meg, és onnantól elég a jelszó.</p>
+            <GitHubForm />
+          </>
+        )}
+        {file && (
+          <details>
+            <summary className="small muted">Belépés GitHub tokennel</summary>
+            <div style={{ marginTop: 12 }}><GitHubForm /></div>
+          </details>
+        )}
+        <div className="small muted">A belépés ezen az eszközön megmarad. Kilépni a Beállításokban tudsz.</div>
       </div>
     </div>
   );

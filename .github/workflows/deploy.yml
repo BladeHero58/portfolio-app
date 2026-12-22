@@ -3,6 +3,7 @@ name: Közzététel (GitHub Pages)
 on:
   push:
     branches: [main]
+    paths-ignore: [access.json]
   workflow_dispatch:
 
 permissions:
