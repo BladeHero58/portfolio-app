@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { useApp } from '../state';
 import type { Txn } from '../types';
 import { EditableTable } from '../components/EditableTable';
+import { NewAccountModal, NewAssetModal, SelectWithNew } from '../components/NewItems';
 import { fmtCcy, fmtDate, fmtNum, todayISO, uid } from '../format';
 
 export default function Transactions() {
   const { data, update } = useApp();
   const [acc, setAcc] = useState('');
   const [asset, setAsset] = useState('');
+  // nyitott „új eszköz / új számla” ablak, és hogy a létrehozott elemet melyik mezőbe írjuk
+  const [creating, setCreating] = useState<{ kind: 'asset' | 'account'; set: (id: string) => void } | null>(null);
   if (!data) return null;
 
   const accName = new Map(data.accounts.map((a) => [a.id, a.name]));
@@ -37,7 +40,7 @@ export default function Transactions() {
               <option key={a.id} value={a.id}>{a.id}</option>
             ))}
           </select>
-          <span className="muted small">{rows.length} tétel · új eszközt (ticker) a Beállításokban veszel fel</span>
+          <span className="muted small">{rows.length} tétel · új eszközt vagy számlát a sor szerkesztésekor, a legördülő lista végén adhatsz hozzá</span>
         </div>
         <EditableTable<Txn>
           rows={rows}
@@ -63,8 +66,34 @@ export default function Transactions() {
           }
           cols={[
             { key: 'date', label: 'Dátum', type: 'date', render: (r) => fmtDate(r.date) },
-            { key: 'accountId', label: 'Számla', type: 'select', options: data.accounts.map((a) => [a.id, a.name]), render: (r) => accName.get(r.accountId) ?? r.accountId },
-            { key: 'assetId', label: 'Eszköz', type: 'select', options: data.assets.map((a) => [a.id, `${a.id} – ${a.name}`]), render: (r) => <b>{r.assetId}</b> },
+            {
+              key: 'accountId',
+              label: 'Számla',
+              render: (r) => accName.get(r.accountId) ?? r.accountId,
+              editor: (v, set) => (
+                <SelectWithNew
+                  value={v}
+                  onChange={set}
+                  options={data.accounts.map((a) => [a.id, a.name])}
+                  newLabel="+ Új számla…"
+                  onNew={() => setCreating({ kind: 'account', set })}
+                />
+              ),
+            },
+            {
+              key: 'assetId',
+              label: 'Eszköz',
+              render: (r) => <b>{r.assetId}</b>,
+              editor: (v, set) => (
+                <SelectWithNew
+                  value={v}
+                  onChange={set}
+                  options={[...data.assets].sort((a, b) => a.id.localeCompare(b.id)).map((a) => [a.id, `${a.id} – ${a.name}`])}
+                  newLabel="+ Új eszköz…"
+                  onNew={() => setCreating({ kind: 'asset', set })}
+                />
+              ),
+            },
             { key: 'type', label: 'Típus', type: 'select', options: [['buy', 'Vétel'], ['sell', 'Eladás']], render: (r) => (r.type === 'buy' ? 'Vétel' : <span className="bad">Eladás</span>) },
             { key: 'qty', label: 'Darab', type: 'number', render: (r) => (r.qty == null ? <span className="badge warn">ismeretlen</span> : fmtNum(r.qty, 4)) },
             { key: 'price', label: 'Egységár', type: 'number', render: (r) => (r.price == null ? '–' : fmtCcy(r.price, ccy(r))) },
@@ -80,6 +109,8 @@ export default function Transactions() {
           ]}
         />
       </div>
+      {creating?.kind === 'asset' && <NewAssetModal onClose={() => setCreating(null)} onCreated={creating.set} />}
+      {creating?.kind === 'account' && <NewAccountModal onClose={() => setCreating(null)} onCreated={creating.set} />}
     </div>
   );
 }

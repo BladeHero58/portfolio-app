@@ -12,6 +12,8 @@ export interface Col<T> {
   render?: (row: T) => ReactNode;
   placeholder?: string;
   hideOnMobile?: boolean;
+  /** egyedi szerkesztő mező */
+  editor?: (value: any, set: (v: any) => void, draft: T) => ReactNode;
 }
 
 export function EditableTable<T extends Record<string, any>>({
@@ -82,7 +84,8 @@ export function EditableTable<T extends Record<string, any>>({
 
   const input = (c: Col<T>) => {
     const v = draft![c.key];
-    const set = (val: any) => setDraft({ ...draft!, [c.key]: val });
+    const set = (val: any) => setDraft((d) => (d ? { ...d, [c.key]: val } : d));
+    if (c.editor) return c.editor(v, set, draft!);
     if (c.type === 'select')
       return (
         <select value={v ?? ''} onChange={(e) => set(e.target.value)}>

@@ -198,3 +198,10 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--border); }
   .card { break-inside: avoid; border-color: #ddd; }
   body { font-size: 12px; }
 }
+
+/* ── Szűrő-chipek ── */
+.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border-radius: 99px; padding: 6px 14px; gap: 8px; background: var(--surface-1); color: var(--text-secondary); }
+.chip.on { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.chip.on:hover { background: var(--text-primary); }
+.chip-val { font-variant-numeric: tabular-nums; opacity: 0.75; font-size: 12px; }
