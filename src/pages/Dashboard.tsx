@@ -185,6 +185,64 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <div className="card">
+        <div className="card-head">
+          <h2>Platformonként: befizetve és érték</h2>
+          <span className="muted small">a befizetett összegeket a Beállítások → Platformok alatt írhatod át</span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Platform</th>
+                <th className="num">Befizetve</th>
+                <th className="num">Jelenlegi érték</th>
+                <th className="num">Hozam</th>
+                <th className="num">Hozam %</th>
+                <th className="num">Arány</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.platforms
+                .map((p) => ({ p, v: summary.byPlatform[p.id] ?? 0, inv: p.investedHUF ?? 0 }))
+                .filter((x) => x.v || x.inv)
+                .sort((a, b) => b.v - a.v)
+                .map(({ p, v, inv }) => {
+                  const g = inv ? v - inv : null;
+                  return (
+                    <tr key={p.id}>
+                      <td>{p.name}</td>
+                      <td className="num">{inv ? fmtHUF(inv) : <span className="muted">–</span>}</td>
+                      <td className="num">{fmtHUF(v)}</td>
+                      <td className={`num ${g == null ? 'muted' : g >= 0 ? 'good' : 'bad'}`}>{fmtSigned(g, fmtCompact)}</td>
+                      <td className={`num ${g == null ? 'muted' : g >= 0 ? 'good' : 'bad'}`}>{g == null ? '–' : fmtPct((g / inv) * 100)}</td>
+                      <td className="num muted">{summary.liquidHUF ? ((v / summary.liquidHUF) * 100).toFixed(1) + '%' : '–'}</td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Összesen (lakás nélkül)</td>
+                <td className="num">{fmtHUF(summary.investedHUF)}</td>
+                <td className="num">{fmtHUF(summary.liquidHUF)}</td>
+                <td className={`num ${pnl >= 0 ? 'good' : 'bad'}`}>{fmtSigned(pnl, fmtCompact)}</td>
+                <td className={`num ${pnl >= 0 ? 'good' : 'bad'}`}>{summary.investedHUF ? fmtPct((pnl / summary.investedHUF) * 100) : '–'}</td>
+                <td />
+              </tr>
+              <tr>
+                <td>Lakás</td>
+                <td className="num">{fmtHUF(data.property.downPayment)} <span className="small muted">önerő</span></td>
+                <td className="num">{fmtHUF(summary.property.equity)} <span className="small muted">nettó tőke</span></td>
+                <td className={`num ${summary.property.equity >= data.property.downPayment ? 'good' : 'bad'}`}>{fmtSigned(summary.property.equity - data.property.downPayment, fmtCompact)}</td>
+                <td />
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
       {tbsz.length > 0 && (
         <div className="card">
           <div className="card-head">

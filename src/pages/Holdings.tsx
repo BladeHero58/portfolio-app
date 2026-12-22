@@ -54,7 +54,37 @@ interface Row {
   currency: Ccy;
   value: number;
   valueHUF: number;
+  /** befektetett összeg az eszköz devizájában és forintban */
+  cost: number;
+  costHUF: number;
   pos?: Position;
+}
+
+function PlatformRow({ name, investedHUF, costHUF, valueHUF }: { name: string; investedHUF: number | null; costHUF: number; valueHUF: number }) {
+  const gain = investedHUF ? valueHUF - investedHUF : null;
+  return (
+    <tr className="group">
+      <td colSpan={4}>
+        {name}
+        {investedHUF != null && investedHUF > 0 && (
+          <span className="muted small" style={{ fontWeight: 400, marginLeft: 10 }}>
+            befizetve: {fmtHUF(investedHUF)}
+          </span>
+        )}
+      </td>
+      <td className="num">{fmtCompact(costHUF)}</td>
+      <td />
+      <td className="num">{fmtCompact(valueHUF)}</td>
+      <td className={`num ${gain == null ? '' : gain >= 0 ? 'good' : 'bad'}`} colSpan={2}>
+        {gain != null && (
+          <span className="small" title="Érték a befizetett összeghez képest">
+            {fmtSigned(gain, fmtCompact)} ({fmtPct((gain / investedHUF!) * 100)}) a befizetéshez
+          </span>
+        )}
+      </td>
+      <td />
+    </tr>
+  );
 }
 
 export default function Holdings() {
@@ -74,7 +104,7 @@ export default function Holdings() {
   const all: Row[] = [
     ...summary.positions.map((p) => ({
       key: p.key, cls: p.cls, platformId: p.platformId, label: p.assetId, sub: p.assetName, account: p.accountName,
-      currency: p.currency, value: p.value, valueHUF: p.valueHUF, pos: p,
+      currency: p.currency, value: p.value, valueHUF: p.valueHUF, cost: p.costBasis, costHUF: p.costHUF, pos: p,
     })),
     ...data.bonds.map((b) => {
       const v = b.marketValue ?? b.principal;
@@ -82,11 +112,13 @@ export default function Holdings() {
         key: b.id, cls: 'bond' as const, platformId: plat(b.accountId), label: b.name,
         sub: [b.rate != null ? `${b.rate}% kamat` : null, b.maturity ? `lejárat: ${b.maturity}` : null].filter(Boolean).join(' · ') || 'Állampapír',
         account: accById.get(b.accountId)?.name ?? '', currency: b.currency, value: v, valueHUF: toHUF(v, b.currency, summary.fx),
+        cost: b.principal, costHUF: toHUF(b.principal, b.currency, summary.fx),
       };
     }),
     ...data.cash.map((c) => ({
       key: c.id, cls: 'cash' as const, platformId: plat(c.accountId), label: `Készpénz (${c.currency})`, sub: c.note ?? '',
       account: accById.get(c.accountId)?.name ?? '', currency: c.currency, value: c.amount, valueHUF: toHUF(c.amount, c.currency, summary.fx),
+      cost: c.amount, costHUF: toHUF(c.amount, c.currency, summary.fx),
     })),
   ];
   const rows = filter === 'all' ? all : all.filter((r) => r.cls === filter);
@@ -95,6 +127,7 @@ export default function Holdings() {
     .filter((g) => g.rows.length);
 
   const total = rows.reduce((s, r) => s + r.valueHUF, 0);
+  const totalCost = rows.reduce((s, r) => s + r.costHUF, 0);
   const hasPos = rows.some((r) => r.pos);
   const totalPnl = hasPos ? rows.reduce((s, r) => s + (r.pos?.pnlHUF ?? 0), 0) : null;
   const totalDay = hasPos ? rows.reduce((s, r) => s + (r.pos?.dayChangeHUF ?? 0), 0) : null;
@@ -135,6 +168,7 @@ export default function Holdings() {
                 <th className="num">Darab</th>
                 <th className="num">Átlagár</th>
                 <th className="num">Árfolyam</th>
+                <th className="num">Befektetve</th>
                 <th className="num">Érték</th>
                 <th className="num">Érték (Ft)</th>
                 <th className="num">Hozam (Ft)</th>
@@ -144,11 +178,12 @@ export default function Holdings() {
             </thead>
             {groups.map(({ pl, rows }) => (
               <tbody key={pl.id}>
-                <tr className="group">
-                  <td colSpan={5}>{pl.name}</td>
-                  <td className="num">{fmtCompact(rows.reduce((s, r) => s + r.valueHUF, 0))}</td>
-                  <td colSpan={3} />
-                </tr>
+                <PlatformRow
+                  name={pl.name}
+                  investedHUF={filter === 'all' ? pl.investedHUF ?? null : null}
+                  costHUF={rows.reduce((s, r) => s + r.costHUF, 0)}
+                  valueHUF={rows.reduce((s, r) => s + r.valueHUF, 0)}
+                />
                 {rows.map((r) => {
                   const p = r.pos;
                   return (
@@ -175,6 +210,10 @@ export default function Holdings() {
                       </td>
                       <td className="num">{p?.avgCost == null ? '–' : fmtCcy(p.avgCost, p.currency)}</td>
                       <td className="num">{!p ? '–' : p.price == null ? <span className="badge warn">nincs ár</span> : fmtCcy(p.price, p.currency)}</td>
+                      <td className="num">
+                        {fmtCcy(r.cost, r.currency)}
+                        {r.currency !== 'HUF' && <div className="small muted">≈ {fmtCompact(r.costHUF)}</div>}
+                      </td>
                       <td className="num">{fmtCcy(r.value, r.currency)}</td>
                       <td className="num">
                         {fmtHUF(r.valueHUF)} {p?.estimated && <div className="small muted">beszerzési értéken</div>}
@@ -189,7 +228,9 @@ export default function Holdings() {
             ))}
             <tfoot>
               <tr>
-                <td colSpan={5}>Összesen{filter !== 'all' && ` (${CLASS_LABEL[filter]})`}</td>
+                <td colSpan={4}>Összesen{filter !== 'all' && ` (${CLASS_LABEL[filter]})`}</td>
+                <td className="num">{fmtCompact(totalCost)}</td>
+                <td />
                 <td className="num">{fmtHUF(total)}</td>
                 <td className={pnlCls(totalPnl)}>{fmtSigned(totalPnl, fmtCompact)}</td>
                 <td />
@@ -199,7 +240,9 @@ export default function Holdings() {
           </table>
         </div>
         <div className="small muted" style={{ marginTop: 10 }}>
-          A hozam a vételi árakhoz képest, az eszköz devizájában számolva, majd mai árfolyamon forintosítva. A becsült tételek nem számítanak bele.
+          „Befektetve”: a vételi árak összege az eszköz devizájában (≈ mai árfolyamon forintban). A platform-sorban a „befizetve” az a forintösszeg,
+          amit az adott platformra összesen utaltál – ezt a Beállítások → Platformok táblában írhatod át. A hozam a vételi árakhoz képest, az eszköz
+          devizájában számolva; a becsült tételek nem számítanak bele.
         </div>
       </div>
 
