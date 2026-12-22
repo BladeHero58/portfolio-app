@@ -1,48 +1,75 @@
 import { useState } from 'react';
 import { useApp } from '../state';
-import { testGitHub } from '../storage';
+import { connectWithToken, DEFAULT_DATA_REPO } from '../storage';
+
+// a jelszókezelők ne töltsék ki ezeket a mezőket
+const NO_AUTOFILL = {
+  autoComplete: 'off',
+  autoCorrect: 'off',
+  autoCapitalize: 'off',
+  spellCheck: false,
+  'data-lpignore': 'true',
+  'data-1p-ignore': 'true',
+  'data-bwignore': 'true',
+  'data-form-type': 'other',
+} as const;
 
 export function GitHubForm({ onDone }: { onDone?: () => void }) {
   const { setConn } = useApp();
-  const [repo, setRepo] = useState('');
   const [token, setToken] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [repo, setRepo] = useState('');
+  const [show, setShow] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const connect = async () => {
+  const connect = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setBusy(true);
     setMsg(null);
-    const c = { kind: 'github' as const, repo: repo.trim().replace(/^https:\/\/github.com\//, '').replace(/\/$/, ''), token: token.trim() };
     try {
-      const text = await testGitHub(c);
-      setMsg({ ok: true, text });
+      const c = await connectWithToken(token, repo || undefined);
       setConn(c);
       onDone?.();
-    } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
+    } catch (err) {
+      setMsg((err as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <label className="field">
-        Adat-repó (felhasználó/repó)
-        <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="pl. felhasznalonev/portfolio-data" autoComplete="username" />
-      </label>
+    <form className="stack" style={{ gap: 12 }} onSubmit={connect} autoComplete="off">
       <label className="field">
         GitHub token
-        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" autoComplete="current-password" />
+        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          <input
+            {...NO_AUTOFILL}
+            name="portfolio-access-key"
+            type={show ? 'text' : 'password'}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="github_pat_…"
+            style={{ flex: 1 }}
+            autoFocus
+          />
+          <button type="button" className="sm ghost" onClick={() => setShow(!show)}>{show ? 'Elrejt' : 'Mutat'}</button>
+        </div>
       </label>
-      {msg && <div className={msg.ok ? 'good' : 'bad'}>{msg.text}</div>}
+      <details>
+        <summary className="small muted">Más adat-repó használata</summary>
+        <label className="field" style={{ marginTop: 8 }}>
+          Repó (felhasználó/repó) – alapból: &lt;felhasználóneved&gt;/{DEFAULT_DATA_REPO}
+          <input {...NO_AUTOFILL} name="portfolio-repo" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={`felhasznalonev/${DEFAULT_DATA_REPO}`} />
+        </label>
+      </details>
+      {msg && <div className="bad">{msg}</div>}
       <div className="row">
-        <button className="primary" onClick={connect} disabled={busy || !repo || !token}>
+        <button type="submit" className="primary" disabled={busy || !token}>
           {busy ? 'Ellenőrzés…' : 'Belépés'}
         </button>
       </div>
       <div className="small muted">A token csak ezen az eszközön, a böngészőben tárolódik. Kilépni a Beállításokban tudsz.</div>
-    </div>
+    </form>
   );
 }
 
@@ -54,9 +81,7 @@ export default function Login() {
           <img src="./icon.svg" alt="" width={36} height={36} />
           <h1>Portfólió</h1>
         </div>
-        <p className="muted" style={{ margin: 0 }}>
-          Az adataid egy privát GitHub repóban vannak. Belépéshez add meg a repó nevét és a hozzá tartozó tokent.
-        </p>
+        <p className="muted" style={{ margin: 0 }}>Belépéshez illeszd be a GitHub tokenedet.</p>
         <GitHubForm />
       </div>
     </div>

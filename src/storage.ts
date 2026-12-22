@@ -163,11 +163,44 @@ export class GitHubStore implements Store {
   }
 }
 
+export const DEFAULT_DATA_REPO = 'portfolio-data';
+
+async function gh(path: string, token: string) {
+  try {
+    return await fetch(`https://api.github.com${path}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+    });
+  } catch {
+    throw new Error('Nem sikerült elérni a GitHubot. Ellenőrizd az internetkapcsolatot, és hogy a teljes tokent másoltad-e be.');
+  }
+}
+
+export function checkTokenFormat(token: string) {
+  const t = token.trim();
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t))
+    throw new Error('Ez nem GitHub token. A tokened „github_pat_” kezdetű, hosszú szöveg (a jelszókezelő lehet, hogy a jelszavadat írta be).');
+  return t;
+}
+
+/** A tokenből kideríti a felhasználót, és a <felhasználó>/portfolio-data repót használja */
+export async function connectWithToken(token: string, repoOverride?: string): Promise<GitHubConn> {
+  const t = checkTokenFormat(token);
+  let repo = repoOverride?.trim().replace(/^https:\/\/github.com\//, '').replace(/\/$/, '');
+  if (!repo) {
+    const r = await gh('/user', t);
+    if (r.status === 401) throw new Error('Érvénytelen vagy lejárt token.');
+    if (!r.ok) throw new Error(`GitHub hiba: ${r.status}`);
+    const u = await r.json();
+    repo = `${u.login}/${DEFAULT_DATA_REPO}`;
+  }
+  const c: GitHubConn = { kind: 'github', token: t, repo };
+  await testGitHub(c);
+  return c;
+}
+
 /** Kapcsolat ellenőrzése a beállításoknál */
 export async function testGitHub(c: GitHubConn): Promise<string> {
-  const r = await fetch(`https://api.github.com/repos/${c.repo}`, {
-    headers: { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json' },
-  });
+  const r = await gh(`/repos/${c.repo}`, c.token);
   if (r.status === 401) throw new Error('Érvénytelen token');
   if (r.status === 404) throw new Error('A repó nem található (vagy a token nem fér hozzá)');
   if (!r.ok) throw new Error(`GitHub hiba: ${r.status}`);
