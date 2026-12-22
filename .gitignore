@@ -1,0 +1,6 @@
+node_modules
+dist
+*.local
+# a személyes adatok SOHA nem kerülnek ebbe a (nyilvános) repóba
+data/
+*.xlsx
