@@ -194,7 +194,16 @@ export async function connectWithToken(token: string, repoOverride?: string): Pr
     repo = `${u.login}/${DEFAULT_DATA_REPO}`;
   }
   const c: GitHubConn = { kind: 'github', token: t, repo };
-  await testGitHub(c);
+  try {
+    await testGitHub(c);
+  } catch (e) {
+    if ((e as Error).message.startsWith('A repó nem található'))
+      throw new Error(
+        `A token nem fér hozzá ehhez a repóhoz: ${repo}. A GitHubon a token beállításainál (Repository access → Select repositories) ` +
+          `pipáld be a „${DEFAULT_DATA_REPO}” repót, majd kattints lent az „Update” gombra. Ha közben újrageneráltad a tokent, az újat illeszd be.`,
+      );
+    throw e;
+  }
   return c;
 }
 
